@@ -1,0 +1,95 @@
+name: CD Pipeline - Deploy to OKE
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # Set up Docker Buildx for multi-platform builds
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    # Login to Oracle Cloud Infrastructure Registry (OCIR)
+    - name: Login to OCIR
+      uses: docker/login-action@v3
+      with:
+        registry: ocir.io
+        username: ${{ secrets.OCI_USERNAME }}
+        password: ${{ secrets.OCI_AUTH_TOKEN }}
+
+    # Build and push backend image
+    - name: Build and push backend image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./backend
+        file: ./backend/Dockerfile
+        push: true
+        tags: |
+          ocir.io/${{ secrets.OCI_TENANCY_NAME }}/finance-todo-chatbot/backend:${{ github.sha }}
+          ocir.io/${{ secrets.OCI_TENANCY_NAME }}/finance-todo-chatbot/backend:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    # Build and push frontend image
+    - name: Build and push frontend image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./frontend
+        file: ./frontend/Dockerfile
+        push: true
+        tags: |
+          ocir.io/${{ secrets.OCI_TENANCY_NAME }}/finance-todo-chatbot/frontend:${{ github.sha }}
+          ocir.io/${{ secrets.OCI_TENANCY_NAME }}/finance-todo-chatbot/frontend:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    # Install OCI CLI
+    - name: Install OCI CLI
+      run: |
+        bash -c "$(curl -L https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh)" -- --accept-all-defaults
+        echo "$HOME/bin" >> $GITHUB_PATH
+
+    # Configure OCI CLI
+    - name: Configure OCI CLI
+      run: |
+        oci setup config --file ~/.oci/config << EOF
+        ${{ secrets.OCI_CONFIG_CONTENT }}
+        EOF
+
+    # Get OKE cluster credentials
+    - name: Get OKE cluster credentials
+      run: |
+        oci ce cluster create-kubeconfig --cluster-id ${{ secrets.OKE_CLUSTER_ID }} --file $HOME/.kube/config --region ${{ secrets.OCI_REGION }}
+
+    # Update Helm values with new image tags
+    - name: Update Helm values
+      run: |
+        sed -i "s|tag:.*|tag: ${{ github.sha }}|" helm/todo-backend/values.yaml
+        sed -i "s|tag:.*|tag: ${{ github.sha }}|" helm/todo-frontend/values.yaml
+
+    # Deploy to OKE using Helm
+    - name: Deploy to OKE
+      run: |
+        # Ensure the todo-app namespace exists
+        kubectl create namespace todo-app --dry-run=client -o yaml | kubectl apply -f -
+        
+        # Deploy using Helm
+        helm upgrade --install todo-backend ./helm/todo-backend --namespace todo-app
+        helm upgrade --install todo-frontend ./helm/todo-frontend --namespace todo-app
+        helm upgrade --install todo-database ./helm/todo-database --namespace todo-app
+        
+        # Wait for deployments to be ready
+        kubectl wait --for=condition=ready pod -l app=todo-backend -n todo-app --timeout=300s
+        kubectl wait --for=condition=ready pod -l app=todo-frontend -n todo-app --timeout=300s

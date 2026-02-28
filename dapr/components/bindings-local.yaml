@@ -1,0 +1,21 @@
+# Kafka Bindings Component for Local Development (Docker)
+# Uses plaintext authentication for local Kafka broker
+
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: kafka-bindings
+spec:
+  type: bindings.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: "host.docker.internal:9092"
+    - name: topics
+      value: "reminders,task-events,task-updates,notification-events,audit-events"
+    - name: consumerGroup
+      value: "todo-service"
+    - name: authType
+      value: "none"
+    - name: disableTls
+      value: "true"

@@ -1,79 +1,21 @@
-# Dependencies
 node_modules
-backend/venv
-backend/__pycache__
-__pycache__
-
-# Builds
 .next
-dist
+out
 build
-
-# Environment variables
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Git
 .git
-.gitignore
-
-# OS
-.DS_Store
-Thumbs.db
-
-# IDEs
-.vscode
-.idea
-
-# Logs
 *.log
-
-# Coverage
-coverage
-.coverage
-*.gcov
-
-# Documentation
-docs/*
-
-# Data
-*.csv
-*.json
-*.xml
-*.yaml
-*.yml
-!docker-compose-local.yml
-
-# Other Docker files
-*.dockerignore
-!Dockerfile.backend
-!Dockerfile.frontend
-
-# Backup files
-*~
-*.bak
-*.tmp
-
-# Python
+.env*
+.DS_Store
+__pycache__
 *.pyc
-*.pyo
-*.pyd
-.Python
-*.so
-
-# Virtual environments
-venv
-env
-ENV
-
-# Testing
-.tests
-test-results
-
-# CI/CD
-.github
-.circleci
-.travis.yml
+.pytest_cache
+.coverage
+*.swp
+*.swo
+*~
+.Dockerfile*
+docker-compose*
+!frontend/
+!backend/
+!Dockerfile*
+!dapr/

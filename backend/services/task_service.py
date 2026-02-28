@@ -44,9 +44,14 @@ class TaskService:
         return categorized
 
     # 4. Existing Methods with Robust Error Handling
-    def create_task(self, task_create: FinanceTaskCreate) -> FinanceTask:
+    def create_task(self, task_create: FinanceTaskCreate, user_id: str) -> FinanceTask:
         try:
-            task = FinanceTask(**task_create.dict(), completed=False)
+            task = FinanceTask(
+                **task_create.dict(), 
+                user_id=user_id,
+                completed=False,
+                status="pending"  # Set default status to pending
+            )
             self.session.add(task)
             self.session.commit()
             self.session.refresh(task)
@@ -58,7 +63,9 @@ class TaskService:
     def list_tasks(self, user_id: str, status: str = "all") -> List[FinanceTask]:
         query = self.session.query(FinanceTask).filter(FinanceTask.user_id == user_id)
         if status == "pending":
-            query = query.filter(FinanceTask.completed == False)
+            query = query.filter(FinanceTask.status == "pending")
+        elif status == "in_progress":
+            query = query.filter(FinanceTask.status == "in_progress")
         elif status == "completed":
-            query = query.filter(FinanceTask.completed == True)
+            query = query.filter(FinanceTask.status == "completed")
         return query.order_by(FinanceTask.created_at.desc()).all()

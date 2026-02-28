@@ -3,7 +3,7 @@
 ## Current Status
 The Finance Todo AI Chatbot application is now running with:
 - Frontend: Next.js application running on http://localhost:3000
-- Backend: Mock backend server running on http://localhost:8000
+- Backend: Mock backend server running on http://localhost:8001
 
 ## Running the Application
 

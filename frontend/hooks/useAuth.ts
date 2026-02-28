@@ -105,7 +105,7 @@ export const useAuth = (): UseAuthReturn => {
   const signIn = async (credentials: { username: string; password: string }) => {
     try {
       // Try to call the backend first
-      const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/auth/login`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8001'}/auth/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

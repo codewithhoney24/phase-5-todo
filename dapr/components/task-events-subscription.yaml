@@ -1,0 +1,13 @@
+# Dapr Subscription for Task Events
+# Subscribes to task-events topic and routes to backend
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: task-events-subscription
+  namespace: default
+spec:
+  topic: task-events
+  route: /api/tasks/event
+  pubsubname: pubsub
+  scopes:
+    - todo-backend

@@ -19,16 +19,20 @@ interface Room {
 }
 
 interface Task {
-  tags: never[];
-  priority: "medium" | "low" | "high";
   id: string;
   title: string;
   description: string;
   category: string;
   amount?: number;
-  status: 'pending' | 'completed';
+  status: 'pending' | 'in_progress' | 'completed';
   dueDate?: Date;
+  remindAt?: Date; // When to send reminder
+  recurrencePattern?: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'; // Recurring task pattern
+  recurrenceParentId?: string; // For recurring tasks, link to original
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  tags: string[]; // Array of tags
   createdAt: Date;
+  updatedAt: Date;
   userId: string;
 }
 
@@ -130,7 +134,12 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const tasksWithDates = storedTasks.map((task: any) => ({
       ...task,
       createdAt: new Date(task.createdAt),
+      updatedAt: new Date(task.updatedAt || task.createdAt), // Use createdAt if updatedAt doesn't exist
       dueDate: task.dueDate ? new Date(task.dueDate) : undefined,
+      remindAt: task.remindAt ? new Date(task.remindAt) : undefined,
+      tags: task.tags || [], // Ensure tags array exists
+      priority: task.priority || 'medium', // Ensure priority exists
+      recurrencePattern: task.recurrencePattern || 'none', // Ensure recurrence pattern exists
     }));
     setTasks(tasksWithDates);
     calculateFinanceSummary(tasksWithDates);
@@ -227,26 +236,99 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (lowerMessage.includes('pending')) {
         const pendingTasks = tasks.filter(t => t.status === 'pending');
         if (pendingTasks.length === 0) return '✅ Great! You have no pending tasks.';
-        
-        return `📋 **Pending Tasks (${pendingTasks.length})**\n\n${pendingTasks.map((t, i) => 
-          `${i + 1}. ${t.title}\n   Category: ${t.category}\n   ${t.amount ? `Amount: $${t.amount}` : ''}\n   ${t.dueDate ? `Due: ${new Date(t.dueDate).toLocaleDateString()}` : ''}`
+
+        return `📋 **Pending Tasks (${pendingTasks.length})**\n\n${pendingTasks.map((t, i) =>
+          `${i + 1}. ${t.title}\n   Category: ${t.category}\n   ${t.amount ? `Amount: $${t.amount}` : ''}\n   ${t.dueDate ? `Due: ${new Date(t.dueDate).toLocaleDateString()}` : ''}\n   ${t.priority ? `Priority: ${t.priority.toUpperCase()}` : ''}\n   ${t.tags && t.tags.length > 0 ? `Tags: ${t.tags.join(', ')}` : ''}`
         ).join('\n\n')}`;
       }
-      
+
       if (lowerMessage.includes('completed')) {
         const completedTasks = tasks.filter(t => t.status === 'completed');
         if (completedTasks.length === 0) return 'You haven\'t completed any tasks yet.';
-        
-        return `✅ **Completed Tasks (${completedTasks.length})**\n\n${completedTasks.map((t, i) => 
-          `${i + 1}. ${t.title}\n   Category: ${t.category}\n   ${t.amount ? `Amount: $${t.amount}` : ''}`
+
+        return `✅ **Completed Tasks (${completedTasks.length})**\n\n${completedTasks.map((t, i) =>
+          `${i + 1}. ${t.title}\n   Category: ${t.category}\n   ${t.amount ? `Amount: $${t.amount}` : ''}\n   ${t.priority ? `Priority: ${t.priority.toUpperCase()}` : ''}`
         ).join('\n\n')}`;
       }
 
       // All tasks
       if (tasks.length === 0) return 'You have no tasks yet. Try adding one!';
+
+      return `📋 **All Tasks (${tasks.length})**\n\n${tasks.map((t, i) =>
+        `${i + 1}. ${t.title} - ${t.status === 'pending' ? '⏳ Pending' : t.status === 'in_progress' ? '🔄 In Progress' : '✅ Completed'}\n   Category: ${t.category}\n   ${t.amount ? `Amount: $${t.amount}` : ''}\n   ${t.dueDate ? `Due: ${new Date(t.dueDate).toLocaleDateString()}` : ''}\n   ${t.priority ? `Priority: ${t.priority.toUpperCase()}` : ''}\n   ${t.tags && t.tags.length > 0 ? `Tags: ${t.tags.join(', ')}` : ''}`
+      ).join('\n\n')}`;
+    }
+
+    // Show tasks by priority
+    if (lowerMessage.includes('priority')) {
+      const priorityParam = lowerMessage.match(/(low|medium|high|urgent)/)?.[0]?.toLowerCase();
+      if (priorityParam) {
+        const priorityTasks = tasks.filter(t => t.priority === priorityParam);
+        if (priorityTasks.length === 0) return `No ${priorityParam} priority tasks found.`;
+
+        return `📋 **${priorityParam.toUpperCase()} Priority Tasks (${priorityTasks.length})**\n\n${priorityTasks.map((t, i) =>
+          `${i + 1}. ${t.title}\n   Category: ${t.category}\n   Status: ${t.status}\n   ${t.amount ? `Amount: $${t.amount}` : ''}\n   ${t.dueDate ? `Due: ${new Date(t.dueDate).toLocaleDateString()}` : ''}`
+        ).join('\n\n')}`;
+      }
+    }
+
+    // Show tasks by tags
+    if (lowerMessage.includes('tag') || lowerMessage.includes('tags')) {
+      const tagParam = lowerMessage.match(/tag[s]?\s+([a-zA-Z0-9_-]+)/)?.[1];
+      if (tagParam) {
+        const taggedTasks = tasks.filter(t => t.tags && t.tags.includes(tagParam));
+        if (taggedTasks.length === 0) return `No tasks found with tag "${tagParam}".`;
+
+        return `🏷️ **Tasks with tag "${tagParam}" (${taggedTasks.length})**\n\n${taggedTasks.map((t, i) =>
+          `${i + 1}. ${t.title}\n   Category: ${t.category}\n   Status: ${t.status}\n   Priority: ${t.priority.toUpperCase()}\n   ${t.amount ? `Amount: $${t.amount}` : ''}`
+        ).join('\n\n')}`;
+      }
+    }
+
+    // Show tasks by due date
+    if (lowerMessage.includes('due') && (lowerMessage.includes('date') || lowerMessage.includes('today') || lowerMessage.includes('this week'))) {
+      let dueTasks;
       
-      return `📋 **All Tasks (${tasks.length})**\n\n${tasks.map((t, i) => 
-        `${i + 1}. ${t.title} - ${t.status === 'pending' ? '⏳ Pending' : '✅ Completed'}\n   Category: ${t.category}\n   ${t.amount ? `Amount: $${t.amount}` : ''}`
+      if (lowerMessage.includes('today')) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        
+        dueTasks = tasks.filter(t => 
+          t.dueDate && 
+          t.dueDate >= today && 
+          t.dueDate < tomorrow &&
+          t.status !== 'completed'
+        );
+      } else if (lowerMessage.includes('week')) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const nextWeek = new Date(today);
+        nextWeek.setDate(nextWeek.getDate() + 7);
+        
+        dueTasks = tasks.filter(t => 
+          t.dueDate && 
+          t.dueDate >= today && 
+          t.dueDate < nextWeek &&
+          t.status !== 'completed'
+        );
+      } else {
+        // All upcoming due tasks
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        dueTasks = tasks.filter(t => 
+          t.dueDate && 
+          t.dueDate >= today &&
+          t.status !== 'completed'
+        );
+      }
+      
+      if (dueTasks.length === 0) return 'No upcoming tasks with due dates.';
+      
+      return `📅 **Upcoming Due Tasks (${dueTasks.length})**\n\n${dueTasks.sort((a, b) => (a.dueDate?.getTime() || 0) - (b.dueDate?.getTime() || 0)).map((t, i) =>
+        `${i + 1}. ${t.title}\n   Category: ${t.category}\n   Due: ${t.dueDate ? new Date(t.dueDate).toLocaleDateString() : 'No due date'}\n   Priority: ${t.priority.toUpperCase()}\n   Status: ${t.status}`
       ).join('\n\n')}`;
     }
 
@@ -267,11 +349,11 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (lowerMessage.includes('category')) {
       const categories = [...new Set(tasks.map(t => t.category))];
       if (categories.length === 0) return 'No tasks found in any category.';
-      
+
       return `📂 **Tasks by Category**\n\n${categories.map(cat => {
         const catTasks = tasks.filter(t => t.category === cat);
-        return `**${cat}** (${catTasks.length})\n${catTasks.map(t => 
-          `  • ${t.title} - ${t.status}`
+        return `**${cat}** (${catTasks.length})\n${catTasks.map(t =>
+          `  • ${t.title} - ${t.status}\n    ${t.priority ? `Priority: ${t.priority.toUpperCase()}, ` : ''}${t.dueDate ? `Due: ${new Date(t.dueDate).toLocaleDateString()}` : ''}`
         ).join('\n')}`;
       }).join('\n\n')}`;
     }
@@ -282,8 +364,12 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
         `📝 Title\n` +
         `📂 Category (Income, Expense, Bill, Savings, etc.)\n` +
         `💵 Amount (if applicable)\n` +
-        `📅 Due date (optional)\n\n` +
-        `Example: "Add expense: Groceries, $150, Category: Expense"`;
+        `📅 Due date (optional)\n` +
+        `🔔 Reminder time (optional)\n` +
+        `🔄 Recurrence pattern (none, daily, weekly, monthly, yearly)\n` +
+        `🔺 Priority (low, medium, high, urgent)\n` +
+        `🏷️ Tags (comma-separated, optional)\n\n` +
+        `Example: "Add task: Pay rent, Category: Bill, Amount: 1200, Due: 2026-02-15, Priority: high, Tags: housing, monthly"`;
     }
 
     // Help
@@ -293,19 +379,25 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
         `📋 **Task Management**\n` +
         `• Show my pending tasks\n` +
         `• Show completed tasks\n` +
-        `• Show tasks by category\n\n` +
+        `• Show tasks by category\n` +
+        `• Show tasks by priority (e.g., "show high priority tasks")\n` +
+        `• Show tasks by tags (e.g., "show tasks with tag work")\n` +
+        `• Show upcoming due tasks\n\n` +
         `💰 **Finance Tracking**\n` +
         `• Finance summary\n` +
         `• Show my balance\n` +
         `• Category breakdown\n\n` +
         `➕ **Adding Items**\n` +
-        `• Add new task/expense/bill\n\n` +
+        `• Add new task/expense/bill with due date, priority, tags, recurrence\n\n` +
         `What would you like to do?`;
     }
 
     // Default response
     return `I'm here to help! Try asking:\n\n` +
       `• "Show my tasks"\n` +
+      `• "Show high priority tasks"\n` +
+      `• "Show tasks due this week"\n` +
+      `• "Show tasks with tag work"\n` +
       `• "Finance summary"\n` +
       `• "Show pending tasks"\n` +
       `• "Tasks by category"\n\n` +
@@ -373,10 +465,14 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
       amount: taskData.amount,
       status: taskData.status || 'pending',
       dueDate: taskData.dueDate,
+      remindAt: taskData.remindAt,
+      recurrencePattern: taskData.recurrencePattern || 'none',
+      recurrenceParentId: taskData.recurrenceParentId,
+      priority: taskData.priority || 'medium',
+      tags: taskData.tags || [],
       createdAt: new Date(),
+      updatedAt: new Date(),
       userId: session.userId,
-      tags: [], // Initialize with empty array
-      priority: taskData.priority || 'medium', // Use provided priority or default to 'medium'
     };
 
     const updatedTasks = [...tasks, newTask];
@@ -393,7 +489,7 @@ export const ChatKitProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!session?.userId) return;
 
     const updatedTasks = tasks.map(task =>
-      task.id === taskId ? { ...task, ...updates } : task
+      task.id === taskId ? { ...task, ...updates, updatedAt: new Date() } : task
     );
     setTasks(updatedTasks);
     localStorage.setItem(`tasks_${session.userId}`, JSON.stringify(updatedTasks));

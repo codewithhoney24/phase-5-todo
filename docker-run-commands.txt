@@ -4,15 +4,24 @@
 docker run -d --name todo-db -e POSTGRES_DB=financetodo -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=mysecretpassword -p 5432:5432 postgres:13
 
 ## Terminal 2: Start the Backend
-docker run -d --name todo-backend -e DATABASE_URL=postgresql://postgres:mysecretpassword@host.docker.internal:5432/financetodo -e OPENAI_API_KEY=your_openai_key_here -e AUTH_SECRET=your_auth_secret -p 8000:8000 --add-host host.docker.internal=host-gateway todo-backend:v1.0
+docker run -d --name todo-backend \
+  -e DATABASE_URL=postgresql://postgres:mysecretpassword@host.docker.internal:5432/financetodo \
+  -e OPENAI_API_KEY=your_openai_key_here \
+  -p 8001:8001 \
+  --add-host host.docker.internal=host-gateway \
+  todo-backend:v1
 
 ## Terminal 3: Start the Frontend
-docker run -d --name todo-frontend -e BACKEND_URL=http://host.docker.internal:8000 -p 3001:3000 --add-host host.docker.internal=host-gateway todo-frontend:v1.0
-
+docker run -d --name todo-frontend \
+  -e BACKEND_URL=http://host.docker.internal:8001 \
+  -p 3000:3000 \
+  --add-host host.docker.internal=host-gateway \
+  todo-frontend:v1
+  
 ## Access the Application
-- Frontend: http://localhost:3001
-- Backend API: http://localhost:8000
-- Health Check: http://localhost:8000/health
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8001
+- Health Check: http://localhost:8001/health
 
 ## Stop and Cleanup
 docker stop todo-frontend todo-backend todo-db

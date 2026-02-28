@@ -1,0 +1,30 @@
+# Default values for todo-dapr-components
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# Kafka broker configuration
+kafka:
+  brokers: "kafka.finance-todo.svc.cluster.local:9092"
+  authType: "none"  # Use "scram" for production with authentication
+  disableTls: "true"  # Set to "false" for production
+  consumerGroup: "todo-service"
+  useSecrets: false  # Set to true for production to use Kubernetes secrets
+  # For production with secrets, set useSecrets: true and create kafka-secret
+  # For local development without authentication:
+  # authType: "none"
+  # disableTls: "true"
+  # For production with SCRAM authentication (when useSecrets: false):
+  # username: "your-username"
+  # password: "your-password"
+
+# PostgreSQL connection for state store
+postgresql:
+  connectionString: "postgresql://todo_user:todo_password@todo-database:5432/tododb"
+
+# Dapr configuration
+dapr:
+  config: "dapr-config"
+
+# Subscription configuration
+subscriptions:
+  enabled: true

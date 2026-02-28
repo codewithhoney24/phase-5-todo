@@ -1,0 +1,110 @@
+# Docker Compose with Dapr Sidecar
+# This configuration runs the backend with a Dapr sidecar container
+
+services:
+  # Apache Kafka Broker
+  kafka:
+    image: apache/kafka:latest
+    container_name: kafka
+    ports:
+      - "9092:9092"
+    environment:
+      - KAFKA_NODE_ID=1
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_LISTENERS=PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092
+      - KAFKA_PROCESS_ROLES=broker,controller
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
+      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
+      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
+      - CLUSTER_ID=MKkafkaClusterId
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  # Kafdrop - Kafka UI
+  kafdrop:
+    image: obsidiandynamics/kafdrop:3.30.0
+    container_name: kafdrop
+    ports:
+      - "9000:9000"
+    environment:
+      - KAFKA_BROKERCONNECT=kafka:9092
+    depends_on:
+      - kafka
+
+  # Dapr Sidecar for Backend
+  dapr-sidecar-backend:
+    image: daprio/daprd:1.13.0
+    container_name: dapr-sidecar-backend
+    network_mode: "service:backend"
+    depends_on:
+      - backend
+    command: ["./daprd",
+      "-app-id", "backend",
+      "-app-port", "8001",
+      "-dapr-http-port", "3500",
+      "-dapr-grpc-port", "50001",
+      "-resources-path", "/components",
+      "-config", "/config/config.yaml"
+    ]
+    volumes:
+      - ./dapr/components:/components
+      - ./dapr/config:/config
+
+  # Backend API service (shares network with Dapr sidecar)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=postgresql://user:password@host.docker.internal:5432/todo_db
+      - KAFKA_BOOTSTRAP_SERVERS=host.docker.internal:9092
+      - DAPR_HTTP_PORT=3500
+      - DAPR_GRPC_PORT=50001
+      - DAPR_API_TOKEN=
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - kafka
+      - postgres
+    # Backend shares network with Dapr sidecar via network_mode in sidecar
+
+  # Frontend service
+  frontend:
+    image: node:20-alpine
+    container_name: frontend
+    working_dir: /app
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_BACKEND_URL=http://backend:8001
+      - NODE_ENV=production
+      - PORT=3000
+    volumes:
+      - ./frontend:/app
+    command: sh -c "cd /app && npm install --omit=dev && npm run build && npm start"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # PostgreSQL database
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=todo_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  kafka_data:
+  postgres_data:

@@ -1,0 +1,15 @@
+# Dapr Configuration
+# Minimal config for Dapr runtime
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: actor-config
+  namespace: default
+spec:
+  # Enable metrics
+  metric:
+    enabled: true
+
+  # Enable tracing
+  tracing:
+    samplingRate: "1"

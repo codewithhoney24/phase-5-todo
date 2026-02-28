@@ -108,7 +108,7 @@ class MockBackendHandler(SimpleHTTPRequestHandler):
         self.end_headers()
 
 if __name__ == "__main__":
-    server_address = ('localhost', 8000)
+    server_address = ('localhost', 8001)
     httpd = HTTPServer(server_address, MockBackendHandler)
     print(f"Starting enhanced mock backend server on {server_address}")
     httpd.serve_forever()

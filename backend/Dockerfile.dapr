@@ -1,0 +1,70 @@
+# =============================================================================
+# BACKEND WITH DAPR SIDECAR - SINGLE CONTAINER
+# =============================================================================
+FROM python:3.11-slim as backend-builder
+
+# Install build dependencies
+RUN apt-get update -o Acquire::Check-Valid-Until=false && \
+    apt-get install -y --no-install-recommends \
+    gcc \
+    python3-dev \
+    libpq-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Create virtual environment
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copy and install Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# =============================================================================
+# Runtime stage with Dapr
+# =============================================================================
+FROM python:3.11-slim as runtime
+
+# Install runtime dependencies
+RUN apt-get update -o Acquire::Check-Valid-Until=false && \
+    apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libpq5 \
+    curl \
+    ca-certificates \
+    && apt-get autoremove -y && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# Install Dapr CLI and runtime
+RUN curl -fsSL https://raw.githubusercontent.com/dapr/cli/master/install/install.sh | bash -s -- --runtime-version 1.16.9 && \
+    cp /root/.dapr/bin/daprd /usr/local/bin/ && \
+    cp /root/.dapr/bin/placement /usr/local/bin/ && \
+    cp /root/.dapr/bin/scheduler /usr/local/bin/ && \
+    rm -rf /root/.dapr
+
+WORKDIR /app
+
+# Copy virtual environment from builder
+COPY --from=backend-builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copy application code
+COPY --chown=www-data:www-data . .
+
+# Create directories
+RUN mkdir -p /app/logs /app/data /app/dapr/components && \
+    chown -R www-data:www-data /app
+
+# Expose ports
+EXPOSE 8001 8002 8003 8004 8005 3500 50001
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD curl -f http://localhost:8001/health || exit 1
+
+# Run backend with Dapr sidecar
+CMD ["sh", "-c", "exec python -m uvicorn main:app --host 0.0.0.0 --port 8001"]

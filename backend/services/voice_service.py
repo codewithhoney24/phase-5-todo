@@ -3,9 +3,24 @@ from typing import AsyncGenerator, Dict, Any
 from pydantic import BaseModel
 import openai
 import os
+import sys
+import base64
+import io
+# Temporarily commenting out pydub import to avoid dependency issues on Windows
+# from pydub import AudioSegment
+import tempfile
+import subprocess
+
+# Add the backend directory to the path to import hybrid_intent_recognition
+sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/..")
+
+from hybrid_intent_recognition import HybridIntentRecognizer
 from services.ai_service import process_chat_message
 from services.conversation_service import ConversationService
 from services.task_service import TaskService
+
+# Initialize the hybrid intent recognizer
+intent_recognizer = HybridIntentRecognizer()
 
 
 class VoiceRequest(BaseModel):
@@ -76,14 +91,28 @@ async def transcribe_audio(audio_data: str, language: str = "en-US") -> str:
     Transcribe audio data to text using speech recognition.
     In a real implementation, this would call a speech-to-text API.
     """
-    # Mock implementation - in reality, this would call an API like:
+    # In a real implementation, this would call an API like:
     # - OpenAI Whisper API
     # - Google Cloud Speech-to-Text
     # - Azure Cognitive Services Speech
     # - AWS Transcribe
     
-    # For demonstration purposes, return a mock transcription
-    return f"Mock transcription of audio in {language}"
+    # For now, we'll decode the base64 audio data and return a placeholder
+    # In a real implementation, you would send this to a speech recognition service
+    try:
+        # Decode base64 audio data
+        audio_bytes = base64.b64decode(audio_data)
+        
+        # In a real implementation, you would:
+        # 1. Save the audio bytes to a temporary file
+        # 2. Send it to a speech recognition service
+        # 3. Return the transcription
+        
+        # For now, return a placeholder that would be replaced with actual transcription
+        return "Placeholder transcription - in a real implementation, this would be the actual text from speech recognition"
+    except Exception as e:
+        # If there's an error, return a default message
+        return f"Error in transcription: {str(e)}"
 
 
 async def synthesize_speech(text: str, language: str = "en-US", voice: str = "default") -> str:

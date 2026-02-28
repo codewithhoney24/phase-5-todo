@@ -1,0 +1,107 @@
+# Dapr Subscriptions for Finance Todo AI Chatbot
+# These subscriptions define how services consume events from Kafka via Dapr pub/sub
+---
+# Notification Service - Subscribes to reminders topic
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: notification-service-reminders-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: reminders
+  route: /dapr/subscribe/reminders
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - notification-service
+---
+# Notification Service - Subscribes to notification-events topic
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: notification-service-notification-events-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: notification-events
+  route: /dapr/subscribe/notification-events
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - notification-service
+---
+# Audit Service - Subscribes to task-events topic
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: audit-service-task-events-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: task-events
+  route: /dapr/subscribe/task-events
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - audit-service
+---
+# Audit Service - Subscribes to audit-events topic (for comprehensive audit trail)
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: audit-service-audit-events-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: audit-events
+  route: /dapr/subscribe/audit-events
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - audit-service
+---
+# Recurring Task Service - Subscribes to task-events topic
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: recurring-task-service-task-events-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: task-events
+  route: /dapr/subscribe/task-events
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - recurring-task-service
+---
+# WebSocket Service - Subscribes to task-updates topic
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: websocket-service-task-updates-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: task-updates
+  route: /dapr/subscribe/task-updates
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - websocket-service
+---
+# Backend Service - Subscribes to task-events topic (for internal processing)
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: todo-backend-task-events-subscription
+  namespace: {{ .Release.Namespace }}
+spec:
+  topic: task-events
+  route: /dapr/subscribe/task-events
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - todo-backend

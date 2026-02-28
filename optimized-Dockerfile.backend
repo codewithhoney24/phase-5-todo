@@ -37,15 +37,15 @@ USER appuser
 COPY --chown=appuser:appuser . .
 
 # Expose port
-EXPOSE 8000
+EXPOSE 8001
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD curl -f http://localhost:8001/health || exit 1
 
 # Labels for metadata
 LABEL maintainer="Finance Todo AI Chatbot Team" \
       version="1.0" \
       description="Optimized backend service for Finance Todo AI Chatbot"
 
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8001", "--workers", "2"]

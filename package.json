@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "cd frontend && next dev",
     "dev:backend": "cd backend && python -m uvicorn main:app --reload",
-    "build": "cd frontend && next build",
-    "start": "cd frontend && next start",
+    "build": "set NEXT_DISABLE_TURBOPACK=1 && cd frontend && next build",
+    "start": "set NEXT_DISABLE_TURBOPACK=1 && cd frontend && next start",
     "lint": "cd frontend && next lint"
   },
   "dependencies": {
@@ -31,6 +31,7 @@
     "clsx": "^2.1.1",
     "cmdk": "1.0.4",
     "date-fns": "4.1.0",
+    "express": "^5.2.1",
     "framer-motion": "^12.0.0",
     "lucide-react": "^0.454.0",
     "next": "16.0.10",
@@ -63,5 +64,11 @@
     "ai"
   ],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "description": "## 🎯 Project Overview Cloud Native Todo Chatbot deployed on local Kubernetes cluster using AI-driven DevOps workflow.",
+  "main": "server.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  }
 }

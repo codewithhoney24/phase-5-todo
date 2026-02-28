@@ -1,0 +1,18 @@
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: dapr-config
+spec:
+  tracing:
+    samplingRate: "1"
+  metric:
+    enabled: true
+  httpPipeline:
+    handlers: []
+  features:
+    - name: AppHealthCheck
+      enabled: true
+  secrets:
+    scopes:
+      - storeName: env
+        defaultAccess: allow

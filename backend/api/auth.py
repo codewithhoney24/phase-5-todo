@@ -50,6 +50,7 @@ class LoginResponse(BaseModel):
 
 
 @router.post("/register", response_model=UserResponse)
+@router.post("/signup", response_model=UserResponse)  # Alias for /register
 async def register(user_data: UserCreate, db: Session = Depends(get_db)):
     # Check if user already exists
     existing_user = db.query(User).filter(User.email == user_data.email).first()
@@ -61,7 +62,7 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
 
     # Validate and potentially truncate the password
     validated_password = validate_password_length(user_data.password)
-    
+
     # Hash the password
     hashed_password = pwd_context.hash(validated_password)
 

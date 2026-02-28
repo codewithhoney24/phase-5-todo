@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Forward the request to the backend
-    const backendResponse = await fetch(`${process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8000'}/auth/register`, {
+    const backendResponse = await fetch(`${process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8001'}/auth/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -11,6 +11,19 @@ spec:
       {{- include "todo-backend.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- if or .Values.podAnnotations .Values.dapr.enabled }}
+      annotations:
+        {{- if .Values.podAnnotations }}
+        {{- toYaml .Values.podAnnotations | nindent 8 }}
+        {{- end }}
+        {{- if .Values.dapr.enabled }}
+        dapr.io/enabled: "true"
+        dapr.io/app-id: {{ .Values.dapr.appId | quote }}
+        dapr.io/app-port: {{ .Values.service.port | quote }}
+        dapr.io/config: {{ .Values.dapr.config | quote }}
+        dapr.io/enable-api-logging: "true"
+        {{- end }}
+      {{- end }}
       labels:
         {{- include "todo-backend.selectorLabels" . | nindent 8 }}
     spec:
@@ -29,6 +42,10 @@ spec:
           env:
             - name: DATABASE_URL
               value: {{ .Values.env.DATABASE_URL | quote }}
+            - name: DAPR_HTTP_PORT
+              value: "3500"
+            - name: DAPR_GRPC_PORT
+              value: "50001"
           livenessProbe:
             httpGet:
               path: /health

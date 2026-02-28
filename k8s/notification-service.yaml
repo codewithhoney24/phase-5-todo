@@ -1,0 +1,77 @@
+# Notification Service - Consumes from 'reminders' topic
+# Compatible with Dapr 1.16.x
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: default
+  labels:
+    app: notification-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+      annotations:
+        dapr.io/enabled: "true"
+        dapr.io/app-id: "notification-service"
+        dapr.io/app-port: "8002"
+        dapr.io/app-protocol: "http"
+        dapr.io/enable-api-logging: "true"
+    spec:
+      containers:
+      - name: notification-service
+        image: finance-todo-notification:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8002
+          name: http
+        env:
+        - name: DAPR_HTTP_PORT
+          value: "3500"
+        - name: DAPR_GRPC_PORT
+          value: "50001"
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 200m
+            memory: 256Mi
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8002
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: default
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8002
+    targetPort: 8002
+    name: http
+  selector:
+    app: notification-service
+---
+# Dapr Subscription for Notification Service (v1alpha1 - Compatible with Dapr 1.16.x)
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: notification-reminders-subscription
+  namespace: default
+spec:
+  topic: reminders
+  route: /api/notifications/remind
+  pubsubname: kafka-pubsub
+  scopes:
+  - notification-service

@@ -1,73 +1,233 @@
 version: '3.8'
 
+# =============================================================================
+# Finance Todo AI Chatbot - Complete Docker Compose Setup
+# Phase 5: Advanced Cloud Deployment
+# =============================================================================
+
 services:
-  db:
-    image: postgres:15-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: financetodo
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+  # =============================================================================
+  # Redis - State Store for Dapr
+  # =============================================================================
+  redis:
+    image: redis:6-alpine
+    container_name: redis
+    networks:
+      - dapr-net
     ports:
-      - "5432:5432"
+      - "6379:6379"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - redis-data:/data
+    command: redis-server --appendonly yes
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d financetodo"]
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  # =============================================================================
+  # Backend - FastAPI Application with Dapr Sidecar
+  # =============================================================================
+  backend:
+    image: financetodoaichatbot-backend:latest
+    container_name: backend
+    networks:
+      - dapr-net
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=sqlite:///app/finance_todo_dev.db
+      - DAPR_HTTP_ENDPOINT=http://dapr-sidecar:3500
+      - DAPR_GRPC_ENDPOINT=dapr-sidecar:50001
+      - DAPR_HOST=dapr-sidecar
+      - DAPR_HTTP_PORT=3500
+    volumes:
+      - ./backend/finance_todo_dev.db:/app/finance_todo_dev.db
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8001/health', timeout=5)"]
       interval: 10s
       timeout: 5s
-      retries: 5
-    networks:
-      - app-network
-
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile.backend.optimized
-    restart: unless-stopped
-    ports:
-      - "8000:8000"
-    environment:
-      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@db:5432/financetodo}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - AUTH_SECRET=${AUTH_SECRET}
-      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
-    depends_on:
-      db:
-        condition: service_healthy
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
       retries: 3
-      start_period: 40s
-
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile.frontend.optimized
+      start_period: 15s
     restart: unless-stopped
+
+  # =============================================================================
+  # Dapr Sidecar - Distributed Application Runtime
+  # =============================================================================
+  dapr-sidecar:
+    image: daprio/daprd:1.16.9
+    container_name: dapr-sidecar
+    networks:
+      - dapr-net
+    ports:
+      - "3500:3500"  # Dapr HTTP
+      - "50001:50001"  # Dapr gRPC
+    volumes:
+      - ./dapr/components:/components
+      - ./dapr/config:/config
+    command: >
+      ./daprd
+      --app-id backend
+      --app-port 8001
+      --dapr-http-port 3500
+      --dapr-grpc-port 50001
+      --resources-path /components
+      --config /config/config-local.yaml
+      --placement-host-address dapr-placement:50005
+      --scheduler-host-address dapr-scheduler:50006
+    depends_on:
+      backend:
+        condition: service_healthy
+      dapr-placement:
+        condition: service_healthy
+      dapr-scheduler:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3500/v1.0/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # =============================================================================
+  # Dapr Placement Service - Actor Placement
+  # =============================================================================
+  dapr-placement:
+    image: daprio/dapr:1.16.9
+    container_name: dapr-placement
+    networks:
+      - dapr-net
+    ports:
+      - "50005:50005"  # Placement gRPC
+      - "8080:8080"    # Health
+      - "9090:9090"    # Metrics
+    command: ./placement
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # =============================================================================
+  # Dapr Scheduler Service - Scheduled Jobs & Reminders
+  # =============================================================================
+  dapr-scheduler:
+    image: daprio/dapr:1.16.9
+    container_name: dapr-scheduler
+    networks:
+      - dapr-net
+    ports:
+      - "50006:50006"  # Scheduler gRPC
+      - "2379:2379"    # etcd client
+      - "8081:8080"    # Health
+      - "9091:9090"    # Metrics
+    command: ./scheduler --etcd-embed --etcd-data-dir /var/lib/dapr/scheduler
+    volumes:
+      - scheduler-data:/var/lib/dapr/scheduler
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # =============================================================================
+  # Dapr Zipkin - Distributed Tracing
+  # =============================================================================
+  dapr-zipkin:
+    image: openzipkin/zipkin:latest
+    container_name: dapr-zipkin
+    networks:
+      - dapr-net
+    ports:
+      - "9411:9411"  # Zipkin UI & API
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9411/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # =============================================================================
+  # Frontend - Next.js Application
+  # =============================================================================
+  frontend:
+    image: finance-todo-frontend:latest
+    container_name: frontend
+    networks:
+      - dapr-net
     ports:
       - "3000:3000"
     environment:
-      - NEXT_PUBLIC_BACKEND_URL=${BACKEND_URL:-http://backend:8000}
-      - NEXT_PUBLIC_BASE_URL=${FRONTEND_URL:-http://localhost:3000}
+      - BACKEND_URL=http://backend:8001
+      - DAPR_URL=http://dapr-sidecar:3500
+      - NEXT_PUBLIC_BACKEND_URL=http://localhost:8001
     depends_on:
       - backend
-    networks:
-      - app-network
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
+      - dapr-sidecar
+    restart: unless-stopped
 
+  # =============================================================================
+  # Kafka (Optional) - Event Streaming
+  # Uncomment to enable Kafka
+  # =============================================================================
+  # kafka:
+  #   image: apache/kafka:latest
+  #   container_name: kafka
+  #   networks:
+  #     - dapr-net
+  #   ports:
+  #     - "9092:9092"
+  #   environment:
+  #     - KAFKA_NODE_ID=0
+  #     - KAFKA_PROCESS_ROLES=broker,controller
+  #     - KAFKA_CONTROLLER_QUORUM_VOTERS=0@kafka:9093
+  #     - KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+  #     - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+  #     - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+  #   healthcheck:
+  #     test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 3
+  #   restart: unless-stopped
+
+  # =============================================================================
+  # Kafka UI / Redpanda Console (Optional)
+  # Uncomment to enable Kafka UI
+  # =============================================================================
+  # kafka-ui:
+  #   image: docker.redpanda.com/redpandadata/console:latest
+  #   container_name: kafka-ui
+  #   networks:
+  #     - dapr-net
+  #   ports:
+  #     - "9000:9000"
+  #   environment:
+  #     - KAFKA_BROKERS=kafka:9092
+  #   depends_on:
+  #     - kafka
+  #   restart: unless-stopped
+
+# =============================================================================
+# Networks
+# =============================================================================
 networks:
-  app-network:
+  dapr-net:
     driver: bridge
+    name: dapr-net
 
+# =============================================================================
+# Volumes
+# =============================================================================
 volumes:
-  postgres_data:
+  redis-data:
+    name: redis-data
+  scheduler-data:
+    name: dapr-scheduler-data

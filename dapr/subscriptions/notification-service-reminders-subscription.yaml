@@ -1,0 +1,16 @@
+# Notification Service - Dapr Subscription for Reminders
+# This subscription routes reminders from Kafka to the Notification service
+
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: notification-service-reminders-subscription
+  namespace: finance-todo
+  scopes:
+    - notification-service
+spec:
+  topic: reminders
+  route: /dapr/subscribe/reminders
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "true"

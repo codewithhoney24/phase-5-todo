@@ -1,7 +1,21 @@
-# Simple nginx-based frontend image
-FROM nginx:alpine
+FROM node:18-alpine AS deps
+WORKDIR /app
+COPY frontend/package*.json ./
+RUN npm install --frozen-lockfile
 
-# Create a simple index.html for testing
-RUN echo '<!DOCTYPE html><html><head><title>Finance Todo AI Chatbot</title></head><body><h1>Finance Todo AI Chatbot Frontend Placeholder</h1><p>Backend API: http://todo-backend:8000</p></body></html>' > /usr/share/nginx/html/index.html
+FROM node:18-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY frontend/ .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
 
-EXPOSE 80
+FROM node:18-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+EXPOSE 3000
+CMD ["node", "server.js"]

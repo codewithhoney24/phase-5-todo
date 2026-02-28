@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dapr-components-config
+  namespace: finance-todo
+data:
+  kafka-pubsub.yaml: |
+    apiVersion: dapr.io/v1alpha1
+    kind: Component
+    metadata:
+      name: kafka-pubsub
+    spec:
+      type: pubsub.kafka
+      version: v1
+      metadata:
+      - name: brokers
+        value: "kafka.finance-todo.svc.cluster.local:9092"
+      - name: consumerGroup
+        value: "todo-service"
+      - name: disableTls
+        value: "true"
+      - name: authType
+        value: "none"
+      - name: maxMessageBytes
+        value: "4294967296"
+  kafka-bindings.yaml: |
+    apiVersion: dapr.io/v1alpha1
+    kind: Component
+    metadata:
+      name: kafka-bindings
+    spec:
+      type: bindings.kafka
+      version: v1
+      metadata:
+      - name: brokers
+        value: "kafka.finance-todo.svc.cluster.local:9092"
+      - name: topics
+        value: "reminders"
+      - name: consumerGroup
+        value: "reminder-consumer"
+      - name: authType
+        value: "none"
+      - name: disableTls
+        value: "true"

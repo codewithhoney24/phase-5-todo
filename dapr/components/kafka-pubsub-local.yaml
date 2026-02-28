@@ -1,0 +1,23 @@
+# Kafka Pub/Sub Component for Local Development
+# Uses localhost Kafka/Redpanda
+
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: kafka-pubsub
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: "host.docker.internal:9092"
+    - name: authType
+      value: "none"
+    - name: consumerGroup
+      value: "todo-service"
+    - name: disableTls
+      value: "true"
+    - name: maxMessageBytes
+      value: "1048576"
+    - name: initialOffset
+      value: "oldest"

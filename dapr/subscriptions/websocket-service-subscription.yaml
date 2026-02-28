@@ -1,0 +1,15 @@
+# Dapr Subscription for WebSocket Service
+# Subscribes to task-updates topic from kafka-pubsub for real-time sync
+apiVersion: dapr.io/v1alpha1
+kind: Subscription
+metadata:
+  name: websocket-service-task-updates-subscription
+  namespace: finance-todo
+spec:
+  topic: task-updates
+  route: /dapr/subscribe/task-updates
+  pubsubname: kafka-pubsub
+  metadata:
+    rawPayload: "false"
+  scopes:
+    - websocket-service

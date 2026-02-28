@@ -1,0 +1,31 @@
+# Dapr State Store Component - Neon DB (External PostgreSQL)
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore
+  namespace: default
+spec:
+  type: state.postgresql
+  version: v1
+  metadata:
+  - name: connectionString
+    secretKeyRef:
+      name: neon-db-secret
+      key: connectionString
+  - name: tableName
+    value: "dapr_state_store"
+  - name: maxOpenConns
+    value: "10"
+  - name: maxIdleConns
+    value: "5"
+---
+# Kubernetes Secret for Neon DB Connection String
+# REPLACE WITH YOUR ACTUAL NEON DB CONNECTION STRING
+apiVersion: v1
+kind: Secret
+metadata:
+  name: neon-db-secret
+  namespace: default
+type: Opaque
+stringData:
+  connectionString: "postgresql://finance_todo_user:YOUR_PASSWORD@ep-cool-darkness-123456.us-east-2.aws.neon.tech/finance_todo?sslmode=require"

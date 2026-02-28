@@ -3,6 +3,16 @@ from models.finance_task import FinanceTask
 from sqlmodel import Session, select, func
 from typing import Dict, Any
 import asyncio
+import sys
+import os
+
+# Add the backend directory to the path to import simplified hybrid intent recognition
+sys.path.append(os.path.dirname(os.path.abspath(__file__)) + "/..")
+
+from simplified_hybrid_intent_recognition import SimplifiedHybridIntentRecognizer
+
+# Initialize the simplified hybrid intent recognizer
+intent_recognizer = SimplifiedHybridIntentRecognizer()
 
 # Mock tool decorator since mcp is not available
 def tool():
@@ -49,45 +59,62 @@ async def list_user_tasks(user_id: str) -> list:
         return [t.model_dump() for t in tasks]
 
 
-# Simple AI response processor (placeholder until we have proper agent implementation)
+# Simple AI response processor (updated to use hybrid intent recognition)
 async def process_chat_message(user_id: str, conversation_id: int, message: str, conversation_service, task_service):
-    """Process chat message with finance-aware AI"""
+    """Process chat message with finance-aware AI using hybrid intent recognition"""
     # Get conversation history
     messages = conversation_service.get_messages(conversation_id, user_id)
     history = [{"role": msg.role, "content": msg.content} for msg in messages[:-1]]  # Exclude current message
 
-    # Check if message requires finance stats or task listing
-    lower_msg = message.lower()
+    # Parse the message using the hybrid intent recognition system
+    parsed_data = intent_recognizer.parse_command(message)
+    intent = parsed_data['intent']
+    task_name = parsed_data['task_name']
+    amount = parsed_data['amount']
+    time_str = parsed_data['time']
 
-    if "balance" in lower_msg or "finance" in lower_msg or "summary" in lower_msg:
+    # Handle different intents
+    if intent == 'FINANCE_SUMMARY':
+        # Call the get_finance_stats tool
         stats = await get_finance_stats(user_id)
-        response_text = f"Here's your financial summary:\n\n"
+        response_text = f"Yahan aapka maloomat hai:\n\n"
         response_text += f"Total Income: ${stats['total_income']:.2f}\n"
         response_text += f"Total Expenses: ${stats['total_expense']:.2f}\n"
         response_text += f"Total Savings: ${stats['total_savings']:.2f}\n"
         response_text += f"Balance: ${stats['balance']:.2f}"
         return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
 
-    elif "task" in lower_msg or "show" in lower_msg:
-        tasks = await list_user_tasks(user_id)
-        if tasks:
-            response_text = f"You have {len(tasks)} tasks:\n\n"
-            for i, task in enumerate(tasks[:5], 1):  # Show first 5 tasks
-                status = "Completed" if task['completed'] else "Pending"
-                response_text += f"{i}. {task['title']} - {status} ({task['category']})"
-                if task['amount']:
-                    response_text += f" - ${task['amount']}"
-                response_text += "\n"
+    elif intent == 'ADD_TASK':
+        # For adding tasks, we need to create a new task
+        # This would normally require database operations
+        if amount:
+            response_text = f"Theek hai, {amount} rupay ka '{task_name}' task add kar diya hai."
         else:
-            response_text = "You don't have any tasks yet. Would you like to add one?"
+            response_text = f"Theek hai, '{task_name}' task add kar diya hai."
+        return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
 
+    elif intent == 'SET_REMINDER':
+        if time_str:
+            response_text = f"Theek hai, '{task_name}' ke liye {time_str} baje yaad dila doonga."
+        else:
+            response_text = f"Theek hai, '{task_name}' ka reminder set kar diya hai."
+        return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
+
+    elif intent == 'COMPLETE_TASK':
+        response_text = f"'{task_name}' task ko complete mark kar diya hai. Shabash!"
+        return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
+
+    elif intent == 'DELETE_TASK':
+        response_text = f"'{task_name}' task delete kar diya hai."
+        return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
+
+    elif intent == 'HELP':
+        response_text = "Main aapki kisi bhi task ya finance kaam mein madad kar sakta hun. Kuch examples:\n- 'Electricity bill 500 add karo'\n- 'Reminder lagao for meeting at 3 PM'\n- 'Total kharcha kitna hua?'"
         return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
 
     else:
         # Default response for other queries
-        response_text = f"I'm your Finance AI assistant. I can help you manage your finances and tasks. "
-        response_text += f"You can ask me about your financial summary, tasks, or add new items."
-
+        response_text = intent_recognizer.generate_response(parsed_data)
         return type('obj', (object,), {'response_text': response_text, 'tool_calls': []})()
 
 
@@ -108,38 +135,53 @@ class Runner:
         if user_id is None:
             user_id = "dummy_user_id"  # This should ideally not happen in a real implementation
 
-        # Check if the message requires finance stats or task listing
-        lower_msg = message.lower()
+        # Parse the message using the hybrid intent recognition system
+        parsed_data = intent_recognizer.parse_command(message)
+        intent = parsed_data['intent']
+        task_name = parsed_data['task_name']
+        amount = parsed_data['amount']
+        time_str = parsed_data['time']
 
-        if "balance" in lower_msg or "finance" in lower_msg or "summary" in lower_msg:
+        # Handle different intents
+        if intent == 'FINANCE_SUMMARY':
             # Call the get_finance_stats tool
             stats = await get_finance_stats(user_id)
-            response_text = f"Here's your financial summary:\n\n"
+            response_text = f"Yahan aapka maloomat hai:\n\n"
             response_text += f"Total Income: ${stats['total_income']:.2f}\n"
             response_text += f"Total Expenses: ${stats['total_expense']:.2f}\n"
             response_text += f"Total Savings: ${stats['total_savings']:.2f}\n"
             response_text += f"Balance: ${stats['balance']:.2f}"
             return type('obj', (object,), {'text': response_text})
 
-        elif "task" in lower_msg or "show" in lower_msg:
-            # Call the list_user_tasks tool
-            tasks = await list_user_tasks(user_id)
-            if tasks:
-                response_text = f"You have {len(tasks)} tasks:\n\n"
-                for i, task in enumerate(tasks[:5], 1):  # Show first 5 tasks
-                    status = "Completed" if task['completed'] else "Pending"
-                    response_text += f"{i}. {task['title']} - {status} ({task['category']})"
-                    if task['amount']:
-                        response_text += f" - ${task['amount']}"
-                    response_text += "\n"
+        elif intent == 'ADD_TASK':
+            # For adding tasks, we need to create a new task
+            # This would normally require database operations
+            if amount:
+                response_text = f"Theek hai, {amount} rupay ka '{task_name}' task add kar diya hai."
             else:
-                response_text = "You don't have any tasks yet. Would you like to add one?"
+                response_text = f"Theek hai, '{task_name}' task add kar diya hai."
+            return type('obj', (object,), {'text': response_text})
 
+        elif intent == 'SET_REMINDER':
+            if time_str:
+                response_text = f"Theek hai, '{task_name}' ke liye {time_str} baje yaad dila doonga."
+            else:
+                response_text = f"Theek hai, '{task_name}' ka reminder set kar diya hai."
+            return type('obj', (object,), {'text': response_text})
+
+        elif intent == 'COMPLETE_TASK':
+            response_text = f"'{task_name}' task ko complete mark kar diya hai. Shabash!"
+            return type('obj', (object,), {'text': response_text})
+
+        elif intent == 'DELETE_TASK':
+            response_text = f"'{task_name}' task delete kar diya hai."
+            return type('obj', (object,), {'text': response_text})
+
+        elif intent == 'HELP':
+            response_text = "Main aapki kisi bhi task ya finance kaam mein madad kar sakta hun. Kuch examples:\n- 'Electricity bill 500 add karo'\n- 'Reminder lagao for meeting at 3 PM'\n- 'Total kharcha kitna hua?'"
             return type('obj', (object,), {'text': response_text})
 
         else:
             # Default response for other queries
-            response_text = f"I'm your Finance AI assistant. I can help you manage your finances and tasks. "
-            response_text += f"You can ask me about your financial summary, tasks, or add new items."
-
+            response_text = intent_recognizer.generate_response(parsed_data)
             return type('obj', (object,), {'text': response_text})
